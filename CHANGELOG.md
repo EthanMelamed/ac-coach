@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7
+- One double-click to start: `Start AC Coach.bat` finds Python (or offers to install it), then opens the AC Coach window. No terminal, no separate setup step.
+- Start-up runs every time and only does work when something's missing: finding the Assetto Corsa folder (Steam libraries included), installing the natural voice and downloading it on first start.
+- Connect any AI: Anthropic, OpenAI, Google Gemini, GitHub Copilot (experimental), OpenRouter, Ollama, LM Studio, or any OpenAI-compatible endpoint. Load the models, test the connection (with its real speed), and it's saved with the key encrypted by Windows. The last one is filled in next time.
+- "Drop the flag" starts coaching; the window shows what's happening and the last tip, and "Stop coaching" ends the session and writes the debrief.
+- An Anthropic key from an older version is picked up automatically.
+
 ## 2.6.1
 - Official corner names. The coach finds corners from the AI line itself, so its numbering rarely matched the track map. A corner-names file now maps them to the official turn numbers and nicknames ("Turns 10 to 12", "Big Rock"). Calabogie (full circuit) is included; other tracks can be added in `data/trackinfo/`.
 

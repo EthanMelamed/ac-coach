@@ -23,6 +23,7 @@ jobs:
         run: |
           python tests/test_coach.py
           python tests/test_llm.py
+          python tests/test_providers.py
       - name: Check the version matches the tag
         run: |
           v=$(python -c "import accoach; print(accoach.__version__)")

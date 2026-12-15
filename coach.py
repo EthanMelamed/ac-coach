@@ -88,7 +88,7 @@ def main():
         from accoach.voices import download_voice, piper_installed
         setup_logging(data)
         if not piper_installed():
-            log.error("Piper isn't installed. Run setup.bat (or: python -m pip install piper-tts).")
+            log.error("Piper isn't installed. Start AC Coach once: it installs it (or: python -m pip install piper-tts).")
             sys.exit(1)
         voice = args.get_voice or load_config(args.config)["piper_voice"]
         log.info("Downloading voice %s (about 60 MB)...", voice)
