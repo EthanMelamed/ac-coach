@@ -25,14 +25,25 @@ Write for the driver, in plain language, in Markdown:
 4. **Car balance**: where the car understeered or oversteered (corner and phase, how often), what in their driving causes it, and how to drive it out. If the same balance problem appears in the same place nearly every lap, say it may also be worth a setup change later (don't prescribe setup changes yet).
 5. **Braking technique**: how their braking looked overall (timing against the calls, how hard they hit the brake at the start, how they released it), and one drill to improve it.
 6. **Themes worked on**: if `session_plan` has entries, for each theme: what it was, at which corners, and whether it held on the test lap with no help. Be honest when it didn't.
-7. **Plan for next session**: 3 short, concrete steps in order, starting with the theme that matters most next (from `skill_cost_s_per_lap` and any theme that didn't stick).
+7. **Calls you didn't follow**: if `calls_not_followed` has entries, a short list: which corner, which call, and who turned out to be right (`right`, `why`). Be fair both ways. If the driver was right at the same corner repeatedly, say the call there is cautious and will get later as the coach learns the car.
+8. **Line**: from `avg_line_vs_ai_m` (metres against the AI racing line, + toward the inside: entry + = turned in early, apex − = missed the apex, exit + = road left on the exit; within 1.5 m is on the line), the 2 or 3 corners where the line costs the most and what to aim at, using the road as the reference (edges, kerbs), not the racing line.
+9. **Plan for next session**: 3 short, concrete steps in order, starting with the theme that matters most next (from `skill_cost_s_per_lap` and any theme that didn't stick).
 
-Rules: use metres, km/h and seconds; round numbers; keep it under 550 words; don't invent data that isn't there; if the data is thin (few laps), say so and keep it short. Refer to corners by `name` (official turn numbers where known); `corner` is an internal key, never write it."""
+Rules: use metres, km/h and seconds; round numbers; keep it under 650 words; don't invent data that isn't there; if the data is thin (few laps), say so and keep it short. Refer to corners by `name` (official turn numbers where known); `corner` is an internal key, never write it."""
 
 
 def _avg(xs):
     xs = [x for x in xs if x is not None]
     return round(sum(xs) / len(xs), 3) if xs else None
+
+
+def _line_avg(rows):
+    out = {}
+    for zone in ("entry", "apex", "exit"):
+        v = _avg([(r.get("line_vs_ai_m") or {}).get(zone) for r in rows])
+        if v is not None:
+            out[zone] = round(v, 1)
+    return out or None
 
 
 def summarize(folder):
@@ -77,7 +88,11 @@ def summarize(folder):
                                          "oversteer on entry", "oversteer mid-corner", "oversteer on exit")
                                if any(b in (r.get("balance") or "") for r in rows)},
             "common_rule_tips": sorted({r.get("issue") for r in rows if r.get("issue")}),
+            "avg_line_vs_ai_m": _line_avg(rows),
         })
+    checks = [{"lap": e.get("lap"), "turn": e.get("name"), "call": e.get("call"), "right": e.get("right"),
+               "why": e.get("why")} for e in evs if e["ev"] == "call_check"]
+    posts = sum(1 for e in evs if e["ev"] == "marshal_cue")
     calib = [e for e in evs if e["ev"] == "calibration"]
     said = [e["text"] for e in evs if e["ev"] == "tip_spoken"]
     plan = [{k: v for k, v in e.items() if k not in ("t", "ev")} for e in evs
@@ -102,6 +117,7 @@ def summarize(folder):
         "reaction_time_s": calib[-1]["reaction_s"] if calib else None,
         "corners": per_corner, "coach_notes": notes, "things_said_live": said[-25:],
         "session_plan": plan[-20:], "skill_cost_s_per_lap": ranking,
+        "calls_not_followed": checks, "flag_post_cues": posts,
     }
 
 
@@ -123,6 +139,10 @@ def offline_debrief(s):
                      f"{f(c['avg_min_kmh'], '{:.0f}')}/{f(c['ideal_min_kmh'], '{:.0f}')} km/h | "
                      f"{f(c['avg_grip_use'], '{:.0%}')} | {c['off_tracks']} | "
                      f"{', '.join(f'{k} x{n}' for k, n in c['balance_counts'].items()) or 'neutral'} |")
+    if s.get("calls_not_followed"):
+        lines += ["", "## Calls you didn't follow", "", "| Lap | Turn | Call | Who was right | Why |", "|---|---|---|---|---|"]
+        for c in s["calls_not_followed"]:
+            lines.append(f"| {c['lap']} | {c['turn']} | {c['call']} | {'coach' if c['right'] == 'coach' else 'you'} | {c['why']} |")
     lines += ["", "_Written without an LLM (no API key). Add a key for a full coach's debrief._"]
     return "\n".join(lines)
 

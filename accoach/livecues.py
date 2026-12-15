@@ -10,15 +10,19 @@
   moment one happens. Clips are made in advance, so there's no delay.
 - The coach's approach line for corners with no braking zone ("Turn 7 is
   flat, trust it"), just before you turn in.
+- Line cues, for driving with the racing line hidden: where you are against
+  the AI line before turn-in, at the apex and on the exit ("Stay wide left",
+  "Tighter", "Let it run right").
 """
 
-from .reactions import ALWAYS_ON, CONDITIONS, DEFAULT_REACTIONS, EXIT, G, POSITIVE
+from .reactions import (ALWAYS_ON, CONDITIONS, DEFAULT_REACTIONS, EXIT, G, LINE, LINE_DEFAULTS, POSITIVE,
+                        side_words)
 
 
 class LiveCues:
-    def __init__(self, sched, clips, caller, gas=True, verdicts=True):
+    def __init__(self, sched, clips, caller, gas=True, verdicts=True, line=True):
         self.sched, self.clips, self.caller = sched, clips, caller
-        self.gas_on, self.reactions_on = gas, verdicts
+        self.gas_on, self.reactions_on, self.line_on = gas, verdicts, line
         self.events = lambda *a, **k: None
         self.on_approach = lambda corner: None
         self.on_pass_done = lambda corner, said, seen: None
@@ -28,10 +32,12 @@ class LiveCues:
         self.last_exit = {}       # corner -> exit condition last time ("too_hot", ...)
         self.said = {}            # corner -> cues said this time through
         self.results = {}         # corner -> gas cue and reaction outcome for the LLM
+        self._line_rec = {}       # corner -> line samples, for corners without a braking zone
         self._appr_done = {}
 
     def texts(self):
-        return ["Gas!"] + [say for _, say in DEFAULT_REACTIONS]
+        line = [side_words(w, d) for w in LINE_DEFAULTS.values() for d in (1, -1)] if self.line_on else []
+        return ["Gas!"] + [say for _, say in DEFAULT_REACTIONS] + sorted(set(line))
 
     def set_profile(self, track, profile, limit, env=None):
         self.track, self.profile, self.limit, self.env = track, profile, limit, env
@@ -39,9 +45,15 @@ class LiveCues:
         self.windows = []
         for c in track.corners:
             T = profile.throttle_idx(c)            # where the ideal speed starts rising
-            w0 = ((c.brake_idx if c.brake_idx is not None else c.i0) - int(40 / ds)) % n
+            wb = ((c.brake_idx if c.brake_idx is not None else c.i0) - int(40 / ds)) % n
+            w0 = (c.i0 - int(150 / ds)) % n              # far enough back to judge the line before turn-in
+            if track.gap(w0, c.min_idx) < track.gap(wb, c.min_idx):
+                w0 = wb                                      # (the brake point can be after the turn starts)
             w1 = (T + int(60 / ds)) % n
-            self.windows.append((c, w0, w1, T, c.min_idx))
+            w_exit = (c.i1 + int(45 / ds)) % n              # far enough on to judge the exit line
+            if track.gap(T, w_exit) > track.gap(T, w1) and track.gap(T, w_exit) < n // 2:
+                w1 = w_exit
+            self.windows.append((c, w0, w1, T, c.min_idx, wb))
 
     def _busy(self, t, need):
         if t < self.sched.busy_until:
@@ -63,13 +75,22 @@ class LiveCues:
             out = {k: v for k, v in out.items() if k in POSITIVE}   # it's going well: only confirm it
         for cond in ALWAYS_ON:
             out.setdefault(cond, dict(chosen or DEFAULT_REACTIONS).get(cond) or dict(DEFAULT_REACTIONS)[cond])
+        if self.line_on and mode != "safety":
+            c = self._corner(corner)
+            for cond, words in LINE_DEFAULTS.items():
+                out.setdefault(cond, side_words(words, c.direction if c else 1))
+        elif not self.line_on:
+            out = {k: v for k, v in out.items() if k not in LINE}
         return out
 
-    def update(self, t, idx, frac, v, gas, brake, st):
+    def _corner(self, number):
+        return next((c for c in (self.track.corners if self.track else []) if c.number == number), None)
+
+    def update(self, t, idx, frac, v, gas, brake, st, lat=None):
         if not self.profile:
             return
         tr = self.track
-        for c, w0, w1, T, Tg in self.windows:
+        for c, w0, w1, T, Tg, wb in self.windows:
             span = tr.gap(w0, w1)
             pos = tr.gap(w0, idx)
             inside = pos <= span
@@ -85,20 +106,36 @@ class LiveCues:
                                               "slid": False, "pushed": False, "t_fired": None, "reaction": None,
                                               "seen": set(), "spoken": [], "onset_t": None, "onset_s": None,
                                               "dec": [], "peak": 0.0, "hi_t": None, "coast_t": None,
-                                              "us_t": None, "released": False, "delta": None}
+                                              "us_t": None, "released": False, "delta": None,
+                                              "carry": brake > 0.2, "line": {}}
+            # the braking part starts at the old window (40 m before the brake point):
+            # earlier than that, the car may still be braking for the corner before
+            if tr.gap(wb, idx) > tr.gap(wb, w1):
+                continue
+            if not ps.get("brk"):
+                ps["brk"], ps["carry"] = True, brake > 0.2
             pre_T = pos <= tr.gap(w0, T)
             if pre_T or tr.gap(T, idx) * tr.ds < 10:
                 ps["v_min"] = min(ps["v_min"], v)
             if st.sliding or st.oversteer_on or getattr(st, "lockup", False):
                 ps["slid"] = True
-            if st.understeer_on:
-                ps["pushed"] = True
+            in_span = tr.gap((c.i0 - int(10 / tr.ds)) % tr.n, idx) <= tr.gap(c.i0, c.i1) + int(10 / tr.ds)
+            dt = 0.0 if ps.get("t_last") is None else min(0.1, t - ps["t_last"])
+            ps["t_last"] = t
+            if st.understeer_on and in_span:
+                ps["push_s"] = ps.get("push_s", 0.0) + dt
+                if ps["push_s"] >= 0.3:
+                    ps["pushed"] = True            # this corner's front, for a moment, not one twitch
+            if ps["carry"] and brake < 0.05:
+                ps["carry"] = False
             if gas < 0.2 or brake > 0.2:
                 ps["lifted"] = True
             if c.brake_idx is not None:
                 self._gas(c, ps, t, idx, frac, v, gas, brake, st, Tg, pos <= tr.gap(w0, Tg))
                 self._watch(c, ps, t, idx, frac, v, gas, brake, st, T, Tg, pos <= tr.gap(w0, Tg))
                 self._exit(c, ps, t, idx, T)
+        if lat is not None:
+            self._line(t, idx, frac, v, lat)
         self._approaches(t, idx, frac, v)
 
     # ---------- "Gas!" ----------
@@ -170,7 +207,7 @@ class LiveCues:
         # brake onset: early, late
         if brake > 0.2 and ps["onset_t"] is None and pre_min:
             ps["onset_t"], ps["onset_s"] = t, s
-            if z is not None and z.get("s_bp") is not None:
+            if z is not None and z.get("s_bp") is not None and not ps["carry"]:
                 L = tr.length
                 d = ((s - z["s_bp"] + L / 2) % L) - L / 2
                 ps["delta"] = d
@@ -252,8 +289,8 @@ class LiveCues:
         bad = ps["seen"] & {"under_slowing", "understeer", "oversteer_exit", "abrupt_release"}
         if ps["slid"]:
             cond = None                            # the coach's tip covers slides
-        elif v_min > lim and ps["pushed"]:
-            cond = "too_hot"                       # over the limit and the front washed out
+        elif v_min > lim and v_min > 1.04 * ideal and v_min > shown and ps["pushed"]:
+            cond = "too_hot"                       # over the limit, faster than you've managed, and it pushed
         elif v_min < 0.92 * ideal and shown >= 0.97 * ideal and "over_slowing" not in ps["seen"]:
             cond = "too_much_brake"                # you've carried the speed here before
         elif abs(v_min / ideal - 1.0) < 0.03 and not bad and not ps["pushed"]:
@@ -296,6 +333,45 @@ class LiveCues:
         self.events("reaction", corner=c.number, when=cond, say=words, meaning=CONDITIONS[cond])
         return True
 
+    # ---------- line, against the AI racing line ----------
+    def _line(self, t, idx, frac, v, lat):
+        """+ is toward the inside of the corner. Entry is judged 1 to 2.5 s before
+        turn-in (time to fix it), the apex within 12 m of it, the exit 10-40 m after."""
+        if not self.line_on or not self.reactions_on:
+            return
+        tr = self.track
+        for c in tr.corners:
+            inside = lat if c.direction > 0 else -lat
+            to_turn = tr.gap(idx, c.i0) * tr.ds - frac * tr.ds
+            from_end = tr.gap(c.i1, idx) * tr.ds
+            near_apex = min(tr.gap(idx, c.apex_idx), tr.gap(c.apex_idx, idx)) * tr.ds < 12
+            if to_turn < tr.length / 2 and v * 1.0 <= to_turn <= v * 2.5:
+                zone, cond, bad = "entry", "entry_tight", inside > 2.0
+            elif near_apex:
+                zone, cond, bad = "apex", "apex_wide", inside < -2.0
+            elif 10 < from_end < 40:
+                zone, cond, bad = "exit", "exit_unused", inside > 2.5
+            else:
+                continue
+            ps = self.passes.get(c.number)
+            rec = ps["line"] if ps is not None else self._line_rec.setdefault(c.number, {})
+            k = zone + "_n"
+            rec[k] = rec.get(k, 0) + 1 if bad else 0
+            rec.setdefault(zone, []).append(inside)
+            if ps is not None and rec[k] == 8 and cond not in ps["seen"]:   # held, not one noisy frame
+                self._hit(c, ps, cond, t, need=0.9)
+
+    def line_offsets(self, corner):
+        """Median offset from the AI line (m, + = inside) at entry, apex, exit."""
+        ps = self.passes.get(corner)
+        rec = (ps or {}).get("line") or self._line_rec.get(corner) or {}
+        out = {}
+        for zone in ("entry", "apex", "exit"):
+            xs = sorted(rec.get(zone) or [])
+            if xs:
+                out[zone] = round(xs[len(xs) // 2], 1)
+        return out
+
     # ---------- approach lines for corners without a braking zone ----------
     def _approaches(self, t, idx, frac, v):
         tr = self.track
@@ -320,7 +396,12 @@ class LiveCues:
                 self.events("approach_spoken", corner=c.number, text=text)
 
     def _summary(self, ps):
-        return {"gas_cue": ps["gas"] if ps["gas"] != "idle" else None,
+        line = {}
+        for zone in ("entry", "apex", "exit"):
+            xs = sorted(ps["line"].get(zone) or [])
+            if xs:
+                line[zone] = round(xs[len(xs) // 2], 1)
+        return {"line_vs_ai_m": line or None, "pushed": ps["pushed"], "slid": ps["slid"],"gas_cue": ps["gas"] if ps["gas"] != "idle" else None,
                 "gas_reaction_s": None if ps["reaction"] is None else round(ps["reaction"], 3),
                 "conditions_seen": sorted(ps["seen"]), "reactions_said": [w for _, w in ps["spoken"]]}
 

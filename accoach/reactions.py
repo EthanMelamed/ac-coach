@@ -22,13 +22,26 @@ CONDITIONS = {
     "too_hot": "on the way out: over the limit and the front washed out",
     "on_target": "on the way out: at the target speed, clean, braked on the point",
     "better": "on the way out: fixed what went wrong last time",
+    "entry_tight": "on the way in: 2 m or more inside the racing line, about to turn in too early",
+    "apex_wide": "at the apex: 2 m or more outside the racing line, missed the apex",
+    "exit_unused": "on the way out: 2.5 m or more inside the racing line, road left unused on the exit",
 }
+LINE = {"entry_tight", "apex_wide", "exit_unused"}
 EXIT = {"too_much_brake", "too_hot", "on_target", "better"}
 POSITIVE = {"on_target", "better"}
-ALWAYS_ON = ("under_slowing",)        # a stop that won't make the corner always gets "More brake!"
+ALWAYS_ON = ("under_slowing",)        # a stop that won't make the corner always gets a call
+# Line reactions, on when line_cues is set. "{out}" becomes the outside of the
+# corner ("left" or "right"), so the words point at the actual edge.
+LINE_DEFAULTS = {"entry_tight": "Stay wide {out}", "apex_wide": "Tighter", "exit_unused": "Let it run {out}"}
 
-DEFAULT_REACTIONS = [("under_slowing", "More brake!"), ("over_slowing", "Ease off"),
+DEFAULT_REACTIONS = [("under_slowing", "Bit more brake"), ("over_slowing", "Ease off"),
                      ("too_much_brake", "Too much brake"), ("too_hot", "Too hot"), ("better", "Better")]
+
+
+def side_words(words, direction):
+    """Fill in "{out}"/"{in}" for a corner: direction > 0 is a right-hander."""
+    out, inside = ("left", "right") if direction > 0 else ("right", "left")
+    return words.replace("{out}", out).replace("{in}", inside)
 
 
 def clean_reactions(raw, limit=4, max_words=5):
