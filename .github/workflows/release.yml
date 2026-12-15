@@ -1,9 +1,12 @@
 name: release
 
-# Push a tag like v2.6.1 and this builds the download zip and publishes a release.
+# Push a tag like v2.6.1 (or publish a release with a new tag on the GitHub website)
+# and this tests the code, builds the download zip and attaches it to the release.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -35,5 +38,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           notes=$(python .github/release_notes.py "${GITHUB_REF_NAME}")
-          gh release create "${GITHUB_REF_NAME}" "dist/AC_Coach_${GITHUB_REF_NAME}.zip" \
-            --title "AC Coach ${GITHUB_REF_NAME}" --notes "$notes"
+          zip="dist/AC_Coach_${GITHUB_REF_NAME}.zip"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            # a release made from the GitHub website: just attach the zip
+            gh release upload "${GITHUB_REF_NAME}" "$zip" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "$zip" --title "AC Coach ${GITHUB_REF_NAME}" --notes "$notes"
+          fi
