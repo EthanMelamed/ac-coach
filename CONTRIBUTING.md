@@ -13,6 +13,7 @@ python coach.py --compare <session> <replay>         # what changed between two 
 python tests/test_coach.py                           # coach tests (sim-based)
 python tests/test_llm.py                             # AI coach tests (local fake API, no key needed)
 python tests/test_providers.py                       # OpenAI-style providers and saved connections
+python tests/test_track_sense.py                     # flag posts from a track model, line cues, call checks
 python tests/test_gui.py                             # the window (needs a display; xvfb-run on Linux)
 python "AC Coach.pyw" --demo                         # the window, driving a simulated car
 python -m pyflakes coach.py accoach tests            # lint

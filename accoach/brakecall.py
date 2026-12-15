@@ -31,7 +31,9 @@ The urgent "Brake!" only fires when you're past the point where even the
 car's full grip can't make the corner, not merely past the coaching point.
 """
 
-from .reactions import clean_reactions
+from collections import deque
+
+from .reactions import clean_reactions, side_words
 
 BRAKE_ON = 0.2
 LIFT_GAS = 0.15
@@ -67,6 +69,7 @@ class BrakeCaller:
         self.zone = None
         self.done_min = None
         self.outcomes = {}        # zone min index -> dict
+        self.call_log = deque(maxlen=60)   # every finished zone, for checking calls that weren't followed
         self.calibrations = []
         self.events = lambda *a, **k: None
         self.request_clips = lambda texts: None
@@ -111,6 +114,16 @@ class BrakeCaller:
         self.track, self.profile, self.env, self.limit = track, profile, env, limit
         self.cold_profiles = None
         self.zone_corner = {c.min_idx: c.number for c in track.corners if c.brake_idx is not None}
+        self.main_zone = set(self.zone_corner)
+        for _b, m in profile.zones:
+            if m not in self.zone_corner:
+                # a second slow-down in a corner complex (or just before one): it
+                # belongs to the corner it's in, or the next one within 150 m
+                inside = [c for c in track.corners if track.gap(c.i0, m) <= track.gap(c.i0, c.i1)]
+                ahead = [c for c in track.corners if track.gap(m, c.i0) * track.ds <= 150.0]
+                pick = inside or sorted(ahead, key=lambda c: track.gap(m, c.i0))
+                if pick:
+                    self.zone_corner[m] = pick[0].number
         ms = sorted(m for _, m in profile.zones)
         self.region_start = {}
         for k, m in enumerate(ms):
@@ -160,6 +173,9 @@ class BrakeCaller:
         p["approach"] = " ".join(words[:16]) if words else ""
         p["gas"] = bool(p["gas"])
         p["reactions"] = clean_reactions(plan.get("reactions"))
+        c = next((c for c in (self.track.corners if self.track else []) if c.number == corner), None)
+        for r in p["reactions"]:
+            r["say"] = side_words(r["say"], c.direction if c else 1)
         p["size"] = size or old.get("size")
         p["custom_words"] = "lead" in plan and p["lead"] != self.texts[0]
         self.plans[corner] = p
@@ -339,6 +355,10 @@ class BrakeCaller:
                         ideal_min_kmh=round(self.profile.speed[z["m"]] * 3.6, 1))
 
         braking = brake > BRAKE_ON
+        if z.get("carry") is None:
+            z["carry"] = braking            # already braking when this zone came up
+        elif z["carry"] and brake < 0.05:
+            z["carry"] = False
         lifted = z.get("size") == "lift" and gas < LIFT_GAS and z.get("gas_was_on")
         if z["state"] == "armed" and not self.sched.pending("brake_now"):
             z["state"] = "await"
@@ -478,8 +498,8 @@ class BrakeCaller:
 
     def _maybe_urgent(self, z, t, idx, frac, s, v, why):
         """'Brake!' only when even the car's full grip can't make the corner from here."""
-        if z["urgent"] or self.muted or z["braked"] or z.get("size") == "lift":
-            return
+        if z["urgent"] or self.muted or z["braked"] or z.get("size") in ("lift", "dab"):
+            return                          # a few km/h over costs a wide line, not a crash: no shout
         tr = self.track
         if tr.gap(idx, z["m"]) * tr.ds < 30.0:
             return                          # at turn-in, a shout does more harm than good
@@ -525,13 +545,20 @@ class BrakeCaller:
                             offset_after=round(self.offset, 4))
             elif self.auto_cal:
                 self.events("calibration_skipped", zone=z["m"], reaction_s=round(lam, 4))
-        if state in ("watch", "armed") and early_D is not None:
+        ahead = early_D if early_D is not None else (
+            None if z["s_bp"] is None else self._signed_m(s, z["s_bp"]))
+        if z.get("carry") or (state == "watch" and ahead is not None and ahead > max(60.0, 1.5 * v)):
+            # the brake never came off since the last corner, or this stop is for
+            # something well before this zone's point: not an early brake for it
+            z["s_bp"], z["continued"] = None, True
+        elif state in ("watch", "armed") and early_D is not None:
             z["s_bp"] = (s + early_D) % self.track.length
         if state == "armed":
             self.events("cue_cancelled", zone=z["m"], state=state, reason="braked before the call")
         self.sched.cancel("brake")
         z["cued"] = state in ("armed", "await")
         self.events("brake_onset", zone=z["m"], corner=z.get("corner"), state=state, s=round(s, 2),
+                    continued=bool(z.get("continued")),
                     v_kmh=round(v * 3.6, 2), called=bool(z.get("plan", {}).get("call", True)),
                     shift_m=round(z.get("shift") or 0.0, 2), size=z.get("size"), lift=lift,
                     brake_point_s=None if z["s_bp"] is None else round(z["s_bp"], 2),
@@ -545,7 +572,7 @@ class BrakeCaller:
         """Compare this stop with the model: same speed drop, how much road?"""
         tr, prof = self.track, self._active()[0]
         corner = z.get("corner")
-        if corner is None or z.get("onset_s") is None:
+        if corner is None or z.get("onset_s") is None or z["m"] not in self.main_zone:
             return
         v_on = z["onset_v"]
         v_end = max(v_end, prof.speed[z["m"]])
@@ -585,12 +612,18 @@ class BrakeCaller:
             z["s_bp"] = z.get("s_bp_first") if z.get("s_bp_first") is not None else z["s_bp"]
         if z["s_bp"] is None:
             self.events("zone_done", zone=z["m"], how=how, delta_m=None, cued=False)
+            if z.get("urgent"):
+                self._seq = getattr(self, "_seq", 0) + 1
+                self.call_log.append(dict(zone=z["m"], delta_m=None, cued=False, size=z.get("size"),
+                                          seq=self._seq, urgent=True))
             return
         delta = None if s_onset is None else self._signed_m(z["s_bp"], s_onset)
         cued = z.get("cued", z["state"] in ("armed", "await"))
+        self._seq = getattr(self, "_seq", 0) + 1
         self.outcomes[z["m"]] = {"ideal_s": z["s_bp"], "actual_s": s_onset, "delta_m": delta, "cued": cued,
-                                 "size": z.get("size"),
+                                 "size": z.get("size"), "seq": self._seq,
                                  "urgent": z.get("urgent", False)}
+        self.call_log.append(dict(self.outcomes[z["m"]], zone=z["m"]))
         self.events("zone_done", zone=z["m"], how=how, brake_point_s=round(z["s_bp"], 2),
                     onset_s=None if s_onset is None else round(s_onset, 2),
                     delta_m=None if delta is None else round(delta, 2), cued=cued, size=z.get("size"))

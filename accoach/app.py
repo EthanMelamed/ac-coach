@@ -21,6 +21,7 @@ from .llm import ClaudeClient, LLMCoach, build_system_prompt, find_api_key_info,
 from .profile import Profile
 from .recorder import SessionRecorder
 from .shm import AC_LIVE, AC_OFF, AC_PAUSE
+from .marshals import MarshalCues
 from .track import TrackModel, load_track
 
 log = logging.getLogger("accoach")
@@ -64,6 +65,8 @@ DEFAULTS = {
     "calls_in_traffic": False,
     "cold_tyre_c": 50.0,
     "cold_push_drop": 0.08,
+    "line_cues": True,
+    "marshal_cues": True,
 }
 
 
@@ -119,7 +122,10 @@ class Coach:
                                   approach=cfg["approach_lines"])
         self.caller.events = self.emit
         self.cues = LiveCues(self.sched, self.clips, self.caller, gas=cfg["gas_calls"],
-                             verdicts=cfg["instant_feedback"])
+                             verdicts=cfg["instant_feedback"], line=cfg.get("line_cues", True))
+        self.posts = MarshalCues(self.sched, self.clips, self.caller, enabled=cfg.get("marshal_cues", True))
+        self.posts.events = self.emit
+        self._calls_seen = {}
         self.cues.events = self.emit
         self.caller.on_approach = self._approach_spoken
         self.cues.on_approach = self._approach_spoken
@@ -130,7 +136,7 @@ class Coach:
         self._announce_keys = set()
         self.caller.override = lambda c, p: self.plan.apply(c, p)
         self._skill_notes = {}
-        self.clips.ensure(self.cues.texts())
+        self.clips.ensure(self.cues.texts() + self.posts.texts())
         self.floors, self._floors_changed = {}, False
         self.lang = LanguageTracker()
         if not self.caller.prepare() and IS_WIN and realtime:
@@ -324,7 +330,59 @@ class Coach:
             out.append(self._corner_info(c, round(ahead)))
         return out
 
-    def _corner_request(self, res, instant=None, outcome=None):
+    def _check_calls(self, res, cue):
+        """A call you didn't follow (a "Brake!" shout, or a "Now" you braked well after
+        or not at all): who was right? Judged by how the corner actually went: over
+        the car's limit, or over the target and the front washed out or the car went
+        off, means the call was right. Made it at or under the target, or over it
+        but clean, means you were (the call was cautious)."""
+        c, d = res.log.corner, res.details
+        rank = {"shout": 3, "ignored": 2, "late": 1}
+        worst = None
+        for o in list(self.caller.call_log):
+            if self.caller.zone_corner.get(o["zone"]) != c.number or o["seq"] <= self._calls_seen.get(c.number, 0):
+                continue
+            self._calls_seen[c.number] = o["seq"]
+            delta = o.get("delta_m")
+            if o.get("urgent"):
+                kind = "shout"
+            elif o.get("cued") and (delta is None or delta > 10):
+                kind = "ignored" if delta is None else "late"
+            else:
+                continue
+            if worst is None or rank[kind] > rank[worst[0]]:
+                worst = (kind, o)
+        if worst is None:
+            return None
+        kind, o = worst
+        delta = o.get("delta_m")
+        v_min, ideal = d.get("v_min"), d.get("v_min_ideal")
+        if v_min is None or ideal is None:
+            return None
+        lim = self.limit_profile.speed[c.min_idx] * 3.6 if self.limit_profile else ideal / 0.9
+        over = v_min - ideal
+        if v_min > lim:
+            right, why = "coach", f"{v_min:.0f} km/h is over what the car can do there ({lim:.0f})"
+        elif over > 2 and (cue.get("pushed") or cue.get("slid") or d.get("off_track")):
+            what = "went off" if d.get("off_track") else "the car slid" if cue.get("slid") else "the front washed out"
+            right, why = "coach", f"{over:.0f} km/h over the target and {what}"
+        elif over > 2:
+            right, why = "driver", f"{over:.0f} km/h over the target and still clean: the call was cautious"
+        else:
+            right = "driver"
+            how = "braking later" if kind == "late" else "without that brake"
+            why = f"made the corner at {v_min:.0f} km/h (target {ideal:.0f}) {how}"
+            if cue.get("pushed") or cue.get("slid"):
+                why += "; the " + ("slide" if cue.get("slid") else "understeer") + " there came from something else"
+        rec = {"call": {"shout": 'the "Brake!" shout', "ignored": "the braking call (no brake)",
+                        "late": f"the braking call (braked {delta or 0:.0f} m after it)"}[kind],
+               "size": o.get("size"), "right": right, "why": why,
+               "v_min_kmh": round(v_min), "target_kmh": round(ideal), "limit_kmh": round(lim)}
+        self.emit("call_check", corner=c.number, name=c.name, **rec)
+        self.info(f"  {c.name}: {rec['call']}: {'the coach was' if right == 'coach' else 'you were'} right ({why})")
+        return rec
+
+    def _corner_request(self, res, instant=None, outcome=None, check=None):
         c, d = res.log.corner, res.details
         secs = self._talk_seconds()
         measured = {k: (_r(v, 3) if isinstance(v, float) else v) for k, v in d.items() if k != "rule_tip"}
@@ -338,6 +396,7 @@ class Coach:
             "plan_used": this["plan"], "measured": measured,
             "instant_said": said, "gas_cue": cue.get("gas_cue"), "gas_reaction_s": cue.get("gas_reaction_s"),
             "conditions_seen": cue.get("conditions_seen", []),
+            "line_vs_ai_m": cue.get("line_vs_ai_m"), "call_check": check,
             "brake_point_basis": {"your_braking_vs_model_pct": None if self.caller.brake_skill.get(c.number) is None
                                   else round(self.caller.brake_skill[c.number] * 100),
                                   "call_assumes_pct": round(self.caller.call_scale(c.number) * 100),
@@ -551,6 +610,7 @@ class Coach:
             if track.edge_warning:
                 log.warning(track.edge_warning)
             from . import trackinfo
+            self.posts.load(self.cfg["ac_root"], f.track, f.layout, self.data_dir, background=self.realtime)
             info, ipath = trackinfo.find(f.track, f.layout, self.data_dir)
             named = trackinfo.apply(track, info)
             if info:
@@ -688,6 +748,7 @@ class Coach:
         self._floors_changed = False
         self.caller.set_profile(self.track, self.profile, self.env, self.limit_profile)
         self.cues.set_profile(self.track, self.profile, self.limit_profile, self.env)
+        self.posts.set_track(self.track)
         self.plan.events = self.emit
         self.plan.set_track(self.track, self.profile)
         if self.cold:
@@ -847,7 +908,8 @@ class Coach:
 
         self._idx, self._v = idx, st.v
         self.caller.update(f.t, idx, frac, st.v, st.a_lon, f.gas, f.brake)
-        self.cues.update(f.t, idx, frac, st.v, f.gas, f.brake, st)
+        self.cues.update(f.t, idx, frac, st.v, f.gas, f.brake, st, lat)
+        self.posts.update(f.t, idx, frac, st.v, self.lap_no)
         for res in self.assessor.update(f.t, idx, lat, f, st):
             self._corner_done(res)
         if self.llm:
@@ -925,6 +987,7 @@ class Coach:
         self.plan.corner_done(res, self.env)
         d = res.details
         instant = self.cues.take(res.log.corner.number)
+        check = self._check_calls(res, instant[1])
         outcome = self.lang.corner_done(res.log.corner.number, d)
         if outcome:
             self.emit("instruction_result", corner=res.log.corner.number, **outcome)
@@ -950,13 +1013,13 @@ class Coach:
         if self.llm and self.cfg["feedback"] != "off":
             key = {"kind": "corner", "lap": self.lap_no, "corner": res.log.corner.number}
             self._fallback[json.dumps(key)] = speak_rule
-            ex = self.llm.submit("corner", key, self._corner_request(res, instant, outcome), self._t)
+            ex = self.llm.submit("corner", key, self._corner_request(res, instant, outcome, check), self._t)
             said, why = False, f"asked coach (#{ex.seq})"
         else:
             said, why = speak_rule()
         self.emit("corner", corner=res.log.corner.number, issue=res.issue, gain_s=res.gain, loss_s=res.loss,
                   time_s=res.time, ideal_s=res.ideal_t, queued=said, reason=why,
-                  **{k: v for k, v in d.items()})
+                  line_vs_ai_m=instant[1].get("line_vs_ai_m"), **{k: v for k, v in d.items()})
 
     def _rule_speech(self, res):
         """The built-in rule tips (used without an LLM, or when it fails)."""

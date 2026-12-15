@@ -36,5 +36,7 @@
   "learning_lap": true,
   "calls_in_traffic": false,
   "cold_tyre_c": 50.0,
-  "cold_push_drop": 0.08
+  "cold_push_drop": 0.08,
+  "line_cues": true,
+  "marshal_cues": true
 }

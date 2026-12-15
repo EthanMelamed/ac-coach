@@ -27,5 +27,7 @@ jobs:
         run: python tests/test_llm.py
       - name: Provider tests (OpenAI-style services, saved connections)
         run: python tests/test_providers.py
+      - name: Track-sense tests (flag posts, line cues, call checks)
+        run: python tests/test_track_sense.py
       - name: Window test (virtual display)
         run: xvfb-run -a python tests/test_gui.py
