@@ -80,7 +80,7 @@ class SessionRecorder:
             "app_version": __version__, "kind": kind, "started": time.strftime("%Y-%m-%d %H:%M:%S"),
             "python": sys.version.split()[0], "platform": platform.platform(),
             "car": car, "track": track, "layout": layout,
-            "config": {k: v for k, v in cfg.items() if "api_key" not in k},
+            "config": _public_config(cfg),
             "frame_fields": FRAME_FIELDS,
         }
         self.meta.update(extra_meta or {})
@@ -203,6 +203,18 @@ class SessionRecorder:
                 self._llm.close()
         log.removeHandler(self._log_handler)
         self._log_handler.close()
+
+
+def _public_config(cfg):
+    """The settings, minus anything secret (API keys, including inside a saved connection)."""
+    out = {}
+    for k, v in cfg.items():
+        if "api_key" in k or k == "key":
+            continue
+        if k == "llm_profile" and isinstance(v, dict):
+            v = {pk: pv for pk, pv in v.items() if pk not in ("api_key", "key")}
+        out[k] = v
+    return out
 
 
 def setup_logging(data_dir, quiet=False):

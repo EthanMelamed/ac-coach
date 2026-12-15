@@ -13,7 +13,7 @@ AC Coach reads Assetto Corsa's live telemetry and talks to you like a coach in t
 - **Lap and session:** a lap message, a focus for the session, the push level, and a written debrief at the end.
 - **Push level:** targets start at 90% of the car's estimated limit. The coach raises them as you hit them cleanly. Any lap with two or more over-the-limit moments (slides, lock-ups, offs) lowers them by 3%.
 
-Without an API key, everything still works with built-in rule-based tips instead of the LLM coach.
+It works with Claude, OpenAI, Gemini, GitHub Copilot, OpenRouter, local models (Ollama, LM Studio) or any OpenAI-compatible endpoint.
 
 It doesn't need CSP or any in-game app. It works with mod cars, including encrypted ones, because it learns the car from how it behaves.
 
@@ -21,17 +21,28 @@ It doesn't need CSP or any in-game app. It works with mod cars, including encryp
 
 AC Coach is a separate program that runs alongside the game. It isn't a mod or a plugin, and nothing gets installed into Assetto Corsa.
 
-**Once:**
+1. Download the zip from the [latest release](https://github.com/EthanMelamed/ac-coach/releases/latest) and unzip it somewhere you can write to, such as Documents (not Program Files; preferably not a OneDrive-synced folder, since recordings take about 90 MB per hour).
+2. Double-click **`Start AC Coach.bat`**. That's the only thing you ever run.
+   - **No Python?** It offers to install it for you (free, from python.org through Windows' own installer, about 2 minutes).
+   - **First start** finds your Assetto Corsa folder and installs the natural voice. That takes a minute or two; after that, starting takes about a second.
+3. **Connect your coach** in the window that opens: pick an AI provider, paste its key (or point at a local server), press **Load models**, then **Test connection**. Tested connections are saved, with the key encrypted so only your Windows account can read it, and filled in next time.
+4. Press **🏁 Drop the flag**, then start a Practice or Hotlap session in AC (either order works). Use headphones or a headset. **Stop coaching** ends the session and writes your debrief.
 
-1. Install **Python 3.11 or newer** from python.org. Tick **"Add python.exe to PATH"** during setup.
-2. Download the zip from the [latest release](https://github.com/EthanMelamed/ac-coach/releases/latest) and unzip it somewhere you can write to, such as Documents. Not Program Files, and preferably not a OneDrive-synced folder, since recordings take about 90 MB per hour.
-3. Open `config.json` in Notepad and check `ac_root`. It should point to your Assetto Corsa folder. The default is the standard Steam location.
-4. **For the Claude coach:** get an API key from the Claude Console (platform.claude.com). Paste it into a file named `anthropic_api_key.txt` in the `data` folder (next to `coach.log`). The app, the setup check and the debrief all read that one file. A Windows environment variable `ANTHROPIC_API_KEY` works too and takes priority. Don't put the key in `config.json`: updates replace that file.
-5. Double-click **`setup.bat`**. It installs the natural voice (Piper, about 30 MB) and downloads the voice itself (about 60 MB). Then it runs the setup check: Python, your AC folder and AI lines, a test sentence in both voices and the beeps, and two real coaching requests to Claude. It takes a few minutes and costs a fraction of a cent. Run **`check_setup.bat`** any time to re-check; with AC in a practice session (out of the pits), it checks the live data too.
+### Which AI?
 
-**Every time:** double-click **`run_coach.bat`**, then start a Practice or Hotlap session in AC (either order works). Use headphones or a headset. Leave it running between sessions; close the window when you're done for the day.
+| Provider | What you need | Notes |
+|---|---|---|
+| Anthropic (Claude) | API key from the [Claude Console](https://platform.claude.com/settings/keys) | Tested most. Haiku for coaching, Sonnet for debriefs. |
+| OpenAI | API key from the [OpenAI platform](https://platform.openai.com/api-keys) | Pick a fast "mini"/"luna" model for coaching. |
+| Google Gemini | API key from [Google AI Studio](https://aistudio.google.com/apikey) | Free tier available. "Flash" models are fast. |
+| GitHub Copilot | A Copilot plan and the [GitHub CLI](https://cli.github.com/) (`gh auth login` once) | Experimental: uses Copilot's chat API the way other third-party tools do. |
+| OpenRouter | API key from [OpenRouter](https://openrouter.ai/keys) | Hundreds of models with one key. |
+| Ollama / LM Studio | The app running on your PC, with a model loaded | Free and private, but it shares your graphics card with the game, and small models coach less well. |
+| Anything else | Its base URL (and key, if it needs one) | Any OpenAI-compatible service or server. |
 
-To try it without the game, double-click **`try_demo.bat`**. It drives a simulated car around a test track with a built-in stand-in for Claude (no API calls) and prints everything the coach would say.
+A ChatGPT, Claude.ai or Gemini app subscription isn't the same as API access: the services above bill API use separately (Gemini and local models can be free). The connection test tells you how fast the model answers: under about 2.5 seconds is great for live coaching.
+
+To try it without the game, double-click **`try_demo.bat`**. It drives a simulated car around a test track with a built-in stand-in for the AI and prints everything the coach would say. For advanced use, `python coach.py --help` lists the command-line options (replays, setup check, debriefs).
 
 ## What to expect
 
@@ -97,7 +108,7 @@ Every frame, the coach checks whether the car is **understeering** (turning less
 
 The coach speaks with **Piper**, a natural-sounding neural voice that runs on your PC: no account, no cost, and it works offline. It makes a full sentence in a fraction of a second on a typical desktop, and the setup check times it on yours. If Piper isn't installed or fails, the coach switches to the Windows voice by itself.
 
-To change the voice, set `piper_voice` in `config.json` and run `setup.bat` again. Good English voices: `en_US-lessac-medium` (default, clear and neutral), `en_US-ryan-medium` (American male), `en_GB-alan-medium` (British male), `en_US-amy-medium` (American female). Samples are at rhasspy.github.io/piper-samples. `voice_speed` makes it talk faster or slower.
+To change the voice, set `piper_voice` in `config.json` and restart AC Coach (it downloads the new voice). Good English voices: `en_US-lessac-medium` (default, clear and neutral), `en_US-ryan-medium` (American male), `en_GB-alan-medium` (British male), `en_US-amy-medium` (American female). Samples are at rhasspy.github.io/piper-samples. `voice_speed` makes it talk faster or slower.
 
 ## The LLM coach
 
@@ -106,9 +117,9 @@ To change the voice, set `piper_voice` in `config.json` and run `setup.bat` agai
 | How often | Who | What |
 |---|---|---|
 | Every frame | Physics | Measures everything, fires "lead… now" at the exact moment, enforces the limits |
-| After each corner (~1 s) | Claude Haiku 5.5 | Gets that corner's measurements, its recent history, the next corners' targets and how long until the next braking call. Replies with what to say (sized to fit the straight), plans for the next braking calls, and updated notes on you |
-| After each lap | Claude Haiku 5.5 | Lap message, session focus, push level |
-| After the session | Claude Sonnet 5.5 | Written debrief, saved as `debrief.md` in the session folder |
+| After each corner (~1 s) | Your coach model (e.g. Claude Haiku) | Gets that corner's measurements, its recent history, the next corners' targets and how long until the next braking call. Replies with what to say (sized to fit the straight), plans for the next braking calls, and updated notes on you |
+| After each lap | Your coach model | Lap message, session focus, push level |
+| After the session | Your debrief model (e.g. Claude Sonnet) | Written debrief, saved as `debrief.md` in the session folder |
 
 **What a plan can change:** call or no call (once you nail a corner three times, the coach may let you brake on your own), the lead words (up to 6 words) and "now" word, the approach line, whether to call "Gas!" and its words, the reactions, and a brake-point shift. If today's stop is a different size from the one the coach planned for, the physics engine uses its own words for that size. The shift is capped at 30 m earlier and 15 m later, and never later than the brake point at 100% of the car's estimated grip. If you pass that limit point on an uncalled corner, you still get "Brake!".
 
@@ -139,7 +150,7 @@ To change the voice, set `piper_voice` in `config.json` and run `setup.bat` agai
 | `push_min` | `0.85` | The lowest the push level is lowered to automatically |
 | `feedback` | `"normal"` | `"off"` = brake cues only. `"normal"` = at most one tip every 10 s, repeats every other lap. `"chatty"` = every corner |
 | `voice_engine` | `"auto"` | `"auto"` uses the natural voice when it's set up, otherwise Windows. `"piper"` or `"windows"` to force one |
-| `piper_voice` | `"en_US-lessac-medium"` | Which natural voice. Run `setup.bat` after changing it |
+| `piper_voice` | `"en_US-lessac-medium"` | Which natural voice. Restart AC Coach after changing it |
 | `voice_speed` | `1.1` | Natural voice speed (1.0 is normal) |
 | `voice` / `voice_rate` | `""` / `2` | Windows voice name (blank = default) and speed (−10 to 10), used as the fallback |
 | `ai_spline_override` | `""` | Path to a specific `fast_lane.ai`, if auto-detection picks the wrong one |
@@ -227,16 +238,17 @@ Session folders aren't deleted automatically. Delete old ones from `data/session
 - **No voice, only beeps:** Windows speech failed to render. Run `powershell -Command "Add-Type -AssemblyName System.Speech"` to check it's available, or set `cue_mode` to `"beep"`.
 - **"No AI line found":** check `ac_root`, or set `ai_spline_override` to the track's `ai/fast_lane.ai`.
 - **Cue feels early or late:** it adapts within a few corners. To tune it by hand, set `auto_calibrate` to `false` and adjust `cue_offset_s` in steps of 0.05.
-- **"No Anthropic API key found":** the check prints the exact path it looked in and what it found there. The usual cause is a file saved as `anthropic_api_key.txt.txt` with an empty body, or saved in a different folder.
+- **The connection test fails:** the message says why (a refused key, a wrong model name, a local server that isn't running, no credit). For local models, start Ollama or LM Studio's server first. An Anthropic key in `data/anthropic_api_key.txt` from an older version is picked up automatically as a saved connection.
+- **The window doesn't open:** the error is saved in `data/startup_error.txt`.
 - **Coach goes quiet or uses the rule tips:** look for `llm_error` lines in the session's `events.jsonl`. The `error` field shows the API's reason, such as an invalid key or no internet.
 - **Something went wrong:** the details are in `data/coach.log`. The session folder has the full recording, so the problem can be replayed.
-- **Run the tests:** `python tests/test_coach.py` and `python tests/test_llm.py`. Neither needs a key or internet.
+- **Run the tests:** `python tests/test_coach.py`, `python tests/test_llm.py` and `python tests/test_providers.py`. None needs a key or internet.
 
 ## License and credits
 
 AC Coach is MIT-licensed (see [LICENSE](LICENSE)). It isn't affiliated with Kunos Simulazioni, Assetto Corsa, Anthropic or any track.
 
-- The natural voice uses [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later) and a Piper voice, both downloaded by `setup.bat` from their own sources and not included here.
-- The Claude coach uses the Anthropic API with your own key; usage is billed to your account.
+- The natural voice uses [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0-or-later) and a Piper voice, both downloaded on first start from their own sources and not included here.
+- The coach uses the AI provider you connect, with your own key or local server; any usage is billed by that provider.
 - No game files, track files or AI lines are included. The coach reads them from your own Assetto Corsa install.
 

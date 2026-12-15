@@ -187,7 +187,19 @@ class Coach:
             log.info("This recording has no coach answers to replay; using built-in rules.")
             mode = "off"
         client = None
-        if mode in ("auto", "live"):
+        profile = cfg.get("llm_profile")
+        if mode in ("auto", "live") and not profile:
+            from .providers import ProfileStore
+            profile = ProfileStore(self.data_dir).active_profile()    # a connection saved in the app
+        if mode in ("auto", "live") and profile:
+            from .providers import PROVIDERS, describe, make_client
+            prov = PROVIDERS.get(profile["provider"], {})
+            client = make_client(profile, timeout=max(cfg["llm_timeout_s"], prov.get("timeout") or 0))
+            mode, self.llm_profile = "live", profile
+            cfg["llm_model"] = profile.get("model") or cfg["llm_model"]
+            cfg["llm_debrief_model"] = profile.get("debrief_model") or cfg["llm_model"]
+            log.info("Coach connection: %s", describe(profile))
+        elif mode in ("auto", "live"):
             key, source, _notes = find_api_key_info(cfg, self.data_dir)
             if key:
                 mode = "live"
@@ -695,11 +707,16 @@ class Coach:
                   f"  (lateral grip est. {self.env.peak_lat_g():.2f} g)")
 
     # ---------- main loop ----------
+    def request_stop(self):
+        """Ask the main loop to finish (from another thread, e.g. the window's Stop button)."""
+        self._stop_requested = True
+
     def run(self):
         self.info("Waiting for Assetto Corsa... (Ctrl+C to stop)")
         last = time.perf_counter()
+        self._stop_requested = False
         try:
-            while True:
+            while not self._stop_requested:
                 f = self.src.read()
                 if f is None:
                     # no new physics (paused, menus, loading): drop any pending cue

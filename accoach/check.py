@@ -123,10 +123,10 @@ def check_voice(c, cfg, data_dir, play):
     voice = cfg.get("piper_voice")
     if not piper_installed():
         c.add(WARN, "The natural voice isn't installed, so the coach uses the Windows voice",
-              "Run setup.bat once to install it.")
+              "Start AC Coach once: it installs it.")
         return
     if not os.path.isfile(voice_path(os.path.join(data_dir, "voices"), voice)):
-        c.add(WARN, f"The natural voice {voice} isn't downloaded yet", "Run setup.bat once to download it (about 60 MB).")
+        c.add(WARN, f"The natural voice {voice} isn't downloaded yet", "Start AC Coach once: it downloads it (about 60 MB).")
         return
     try:
         t0 = time.perf_counter()
@@ -150,9 +150,22 @@ def check_voice(c, cfg, data_dir, play):
 
 
 def check_api(c, cfg, data_dir):
-    from .llm import KEY_FILE, ClaudeClient, LLMError, build_system_prompt, find_api_key_info, mask_key
+    from .llm import (KEY_FILE, ClaudeClient, LLMError, build_system_prompt, find_api_key_info, mask_key,
+                      sample_corner_request)
     from .sim import build_test_track
     from .track import TrackModel, read_ai_spline
+    from .providers import ProfileStore, describe, verify
+    prof = ProfileStore(data_dir).active_profile()
+    if prof:
+        res = verify(prof)
+        if res["ok"]:
+            t = res["times"]
+            c.add(OK, f"Coach connection {describe(prof)} answered: first {t[0]:.1f} s, second {t[1]:.1f} s "
+                      f"({res['speed']})")
+            c.add(INFO, f"Sample tip: \"{res['sample']}\"")
+        else:
+            c.add(FAIL, f"Coach connection {describe(prof)} didn't work", res["error"])
+        return
     key, source, notes = find_api_key_info(cfg, data_dir)
     if not key:
         try:
@@ -160,7 +173,7 @@ def check_api(c, cfg, data_dir):
         except OSError:
             files = []
         others = [n for n in files if not n.startswith(".") and n != "coach.log"]
-        c.add(WARN, "No Anthropic API key found, so coaching will use the built-in rules",
+        c.add(WARN, "No coach connection yet: start AC Coach and connect one (or coaching uses built-in rules)",
               f"Looked for {os.path.join(data_dir, KEY_FILE)}"
               + "".join(f"\n{n}" for n in notes)
               + (f"\nFiles in that folder: {', '.join(others)}" if others and not notes else "")
@@ -172,17 +185,7 @@ def check_api(c, cfg, data_dir):
     tmp = tempfile.mkdtemp(prefix="accoach_check_")
     track = TrackModel(*read_ai_spline(build_test_track(os.path.join(tmp, "t.ai"))))
     system = build_system_prompt("test car", "test track", track)
-    plan = {"call": True, "lead": "Start braking", "now": "Now", "brake_shift_m": 0.0, "focus": ""}
-    req = {"type": "corner", "lap": 1, "corner": 1, "direction": "right", "plan_used": plan,
-           "measured": {"brake_delta_m": -6.0, "brake_first_second_use": 0.78, "brake_release_s": 0.12,
-                        "brake_trail_m": 2.0, "grip_use": 0.86, "v_min": 61.0, "v_min_ideal": 66.0,
-                        "coast_s": 0.0, "off_track": False, "lockup_s": 0.0},
-           "time": {"corner_s": 5.4, "ideal_s": 5.1, "loss_s": 0.3, "best_this_session_s": 5.3},
-           "recent": [], "rule_tip": "Brake later.", "tyres_cold": False, "traffic_mode": False,
-           "next_corners": [{"corner": 2, "direction": "right", "has_braking": True, "metres_ahead": 400,
-                             "ideal_entry_kmh": 150, "ideal_min_kmh": 83, "plan": plan, "recent": []}],
-           "seconds_until_next_braking": 7.0, "max_words": 16, "push_level": 0.9, "coach_notes": "",
-           "lap_focus": "", "recent_said": []}
+    req = sample_corner_request()
     client = ClaudeClient(key, cfg["llm_model"], max(cfg["llm_timeout_s"], 20.0), url=url)
     try:
         times, usage = [], None
@@ -315,5 +318,5 @@ def run_check(cfg, data_dir, here, play=True, out=print):
     elif warns:
         out(f"Ready to drive, with {warns} thing(s) worth a look above.")
     else:
-        out("All good. Start run_coach.bat, then a practice session in AC.")
+        out("All good. Start AC Coach, then a practice session in AC.")
     return c.results

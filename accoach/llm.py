@@ -277,6 +277,24 @@ def _parse_key(text):
 
 
 # --------------------------------------------------------------- API client
+def sample_corner_request():
+    """A realistic corner request, for setup checks and connection tests."""
+    plan = {"call": True, "lead": "Start braking", "now": "Now", "brake_shift_m": 0.0, "focus": "",
+            "approach": "", "gas": False, "gas_word": "Gas!", "style": "", "target": "", "reactions": []}
+    return {"type": "corner", "lap": 1, "corner": 1, "name": "Turn 1", "direction": "right", "plan_used": plan,
+            "measured": {"brake_delta_m": -6.0, "brake_first_second_use": 0.78, "brake_release_s": 0.12,
+                         "brake_trail_m": 2.0, "grip_use": 0.86, "v_min": 61.0, "v_min_ideal": 66.0,
+                         "coast_s": 0.0, "off_track": False, "lockup_s": 0.0},
+            "time": {"corner_s": 5.4, "ideal_s": 5.1, "loss_s": 0.3, "best_this_session_s": 5.3},
+            "recent": [], "rule_tip": "Brake later.", "tyres_cold": False, "traffic_mode": False,
+            "next_corners": [{"corner": 2, "name": "Turn 2", "direction": "right", "has_braking": True,
+                              "stop": "brake", "metres_ahead": 400, "ideal_entry_kmh": 150, "ideal_min_kmh": 83,
+                              "plan": plan, "recent": []}],
+            "coaching": {"phase": "focus", "theme": "brake_point", "focus_corner": True, "guidance": "full"},
+            "seconds_until_next_braking": 7.0, "max_words": 16, "push_level": 0.9, "coach_notes": "",
+            "lap_focus": "", "recent_said": []}
+
+
 class LLMError(Exception):
     def __init__(self, msg, status=None):
         super().__init__(msg)

@@ -11,7 +11,10 @@ python coach.py --sim --laps 3                       # a simulated car on a test
 python coach.py --replay data/sessions/<folder>      # replay a real session through the current code
 python coach.py --compare <session> <replay>         # what changed between two runs
 python tests/test_coach.py                           # coach tests (sim-based)
-python tests/test_llm.py                             # Claude coach tests (local fake API, no key needed)
+python tests/test_llm.py                             # AI coach tests (local fake API, no key needed)
+python tests/test_providers.py                       # OpenAI-style providers and saved connections
+python tests/test_gui.py                             # the window (needs a display; xvfb-run on Linux)
+python "AC Coach.pyw" --demo                         # the window, driving a simulated car
 python -m pyflakes coach.py accoach tests            # lint
 ```
 
@@ -31,7 +34,9 @@ Replays are deterministic: a recorded session played through the code gives the 
 | `assess.py`, `balance.py` | What happened in each corner, and understeer/oversteer |
 | `curriculum.py` | The session plan: skill picture, one theme at a time, test laps, fading |
 | `language.py` | Which coaching styles and reactions work for this driver |
-| `llm.py`, `debrief.py` | Claude: in-session coaching and the end-of-session debrief |
+| `llm.py`, `debrief.py` | The AI coach's instructions and requests, and the end-of-session debrief |
+| `providers.py`, `keystore.py` | AI providers (Anthropic and OpenAI-style APIs), saved connections, encrypted keys |
+| `gui.py`, `setupsteps.py` | The window (getting ready, connecting a coach, live status) and the start-up steps |
 | `audio.py`, `voices.py` | Voice clips, the real-time scheduler, Piper and Windows voices |
 | `recorder.py`, `replay.py`, `sim.py` | Recording, replay, and the simulated car |
 | `app.py` | Wires it all together |

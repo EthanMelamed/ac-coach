@@ -1,11 +1,11 @@
 """Natural-sounding voice: Piper, a neural text-to-speech engine that runs on
 your PC (no account, no cost, works offline once the voice is downloaded).
 
-setup.bat installs it (pip install piper-tts) and downloads the voice set in
+Start AC Coach installs it (pip install piper-tts) and downloads the voice set in
 config.json (piper_voice). If Piper isn't available the coach falls back to
 the Windows voice automatically.
 
-Voices to try (set piper_voice, then run setup.bat again):
+Voices to try (set piper_voice, then restart AC Coach):
   en_US-lessac-medium   clear, neutral American (default)
   en_US-ryan-medium     American male
   en_GB-alan-medium     British male
@@ -94,9 +94,9 @@ def make_engine(cfg, data_dir):
         log.info("Voice: %s (natural voice)", voice)
         return engine
     except ImportError:
-        msg = "The natural voice isn't installed yet (run setup.bat). Using the Windows voice."
+        msg = "The natural voice isn't installed yet (restart AC Coach to set it up). Using the Windows voice."
     except FileNotFoundError:
-        msg = f"The natural voice {voice} isn't downloaded yet (run setup.bat). Using the Windows voice."
+        msg = f"The natural voice {voice} isn't downloaded yet (restart AC Coach to set it up). Using the Windows voice."
     except Exception as e:                              # a broken model file, missing runtime, ...
         msg = f"The natural voice couldn't start ({e}). Using the Windows voice."
     (log.warning if mode == "piper" else log.info)(msg)

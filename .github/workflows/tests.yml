@@ -25,3 +25,7 @@ jobs:
         run: python tests/test_coach.py
       - name: Claude coach tests (local fake API, no key or network needed)
         run: python tests/test_llm.py
+      - name: Provider tests (OpenAI-style services, saved connections)
+        run: python tests/test_providers.py
+      - name: Window test (virtual display)
+        run: xvfb-run -a python tests/test_gui.py

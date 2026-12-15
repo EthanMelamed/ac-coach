@@ -133,7 +133,14 @@ def write_debrief(folder, cfg, data_dir, client=None):
     if not s["corners"]:
         text = "# Session debrief\n\nNot enough driving was recorded for a debrief."
     else:
-        key = None if client else find_api_key(cfg, data_dir)
+        profile = None
+        if client is None and cfg.get("llm_mode") not in ("off", "mock"):
+            from .providers import ProfileStore, make_client
+            profile = cfg.get("llm_profile") or ProfileStore(data_dir).active_profile()
+            if profile:
+                client = make_client(profile, timeout=120.0)
+                cfg = dict(cfg, llm_debrief_model=profile.get("debrief_model") or profile.get("model"))
+        key = None if (client or profile) else find_api_key(cfg, data_dir)
         if client is None and key and cfg.get("llm_mode") not in ("off", "mock"):
             client = ClaudeClient(key, cfg.get("llm_debrief_model", "claude-sonnet-5-5"),
                                   url=cfg.get("llm_api_url") or "https://api.anthropic.com/v1/messages")
