@@ -1,0 +1,22 @@
+# Everything the coach writes: recordings, learned cars, your API key, logs
+data/
+
+# Never commit an API key, wherever it ends up
+anthropic_api_key.txt
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build output
+dist/
+*.zip
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,39 @@
+name: release
+
+# Push a tag like v2.6.1 and this builds the download zip and publishes a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test before releasing
+        run: |
+          python tests/test_coach.py
+          python tests/test_llm.py
+      - name: Check the version matches the tag
+        run: |
+          v=$(python -c "import accoach; print(accoach.__version__)")
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "accoach/__init__.py says $v but the tag is ${GITHUB_REF_NAME}"; exit 1; }
+      - name: Build the zip
+        run: |
+          mkdir -p dist/ac_coach
+          git archive HEAD | tar -x -C dist/ac_coach
+          rm -rf dist/ac_coach/.github dist/ac_coach/.gitignore dist/ac_coach/.gitattributes
+          cd dist && zip -qr "AC_Coach_${GITHUB_REF_NAME}.zip" ac_coach
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=$(python .github/release_notes.py "${GITHUB_REF_NAME}")
+          gh release create "${GITHUB_REF_NAME}" "dist/AC_Coach_${GITHUB_REF_NAME}.zip" \
+            --title "AC Coach ${GITHUB_REF_NAME}" --notes "$notes"

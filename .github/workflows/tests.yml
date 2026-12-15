@@ -1,0 +1,27 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Lint
+        run: |
+          python -m pip install --quiet pyflakes
+          python -m pyflakes coach.py accoach tests
+      - name: Coach tests (simulated car, no game needed)
+        run: python tests/test_coach.py
+      - name: Claude coach tests (local fake API, no key or network needed)
+        run: python tests/test_llm.py

@@ -1,0 +1,20 @@
+{
+  "track": "Calabogie Motorsports Park, full circuit",
+  "source": "Official track map (Spring 2024). Positions are metres from the start line along the AI line.",
+  "length_m": 4938,
+  "corners": [
+    {"s": [150, 420], "label": "Turn 1", "nickname": "Kink"},
+    {"s": [420, 830], "label": "Turns 2 and 3", "nickname": "Jacques and Gilles"},
+    {"s": [830, 1000], "label": "Turn 4", "nickname": "Easy"},
+    {"s": [1450, 1750], "label": "Turns 5 and 6", "nickname": "Mulligans and Big Rock"},
+    {"s": [1750, 2000], "label": "Turn 7", "nickname": "Candy Mountain"},
+    {"s": [2200, 2540], "label": "Turn 8", "nickname": "Temptation"},
+    {"s": [2540, 2900], "label": "Turn 9", "nickname": "Deliverance"},
+    {"s": [2900, 3340], "label": "Turns 10 to 12", "nickname": "Crown, Brow and Beak"},
+    {"s": [3340, 3750], "label": "Turns 13 and 14", "nickname": "Throat and Hook"},
+    {"s": [3750, 4120], "label": "Turn 15", "nickname": "Spoon"},
+    {"s": [4120, 4320], "label": "Turn 16", "nickname": "4 Left"},
+    {"s": [4320, 4600], "label": "Turns 17 and 18", "nickname": "Quarry One and Watts Up"},
+    {"s": [4600, 4800], "label": "Turn 19", "nickname": "Wicked"}
+  ]
+}
