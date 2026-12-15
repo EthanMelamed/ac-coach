@@ -42,6 +42,9 @@ jobs:
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             # a release made from the GitHub website: just attach the zip
             gh release upload "${GITHUB_REF_NAME}" "$zip" --clobber
+            if [ -z "$(gh release view "${GITHUB_REF_NAME}" --json body -q .body)" ]; then
+              gh release edit "${GITHUB_REF_NAME}" --notes "$notes"
+            fi
           else
             gh release create "${GITHUB_REF_NAME}" "$zip" --title "AC Coach ${GITHUB_REF_NAME}" --notes "$notes"
           fi
