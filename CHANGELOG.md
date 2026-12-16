@@ -4,7 +4,7 @@
 - Line cues for driving with the racing line hidden: "Stay wide left" (turning in from too far inside), "Tighter" (missed the apex), "Let it run right" (road left on the exit), measured against the AI line. Offsets go to the coach and the debrief.
 - Marshal posts: found in the track's 3D model (12 at Calabogie) and called out ("Flag post left") about 3 s ahead, fading over the session, never over a call.
 - Who was right: when you skip or delay a braking call, the coach checks how the corner went and says whether the call was needed. In the log, to the coach, and in the debrief.
-- From the first 2.7 session: "Brake!" no longer fires for a lift or a dab; "Too hot" needs the front to wash out in that corner for a moment, faster than the target and faster than you've managed; braking carried over from the corner before no longer counts as braking 50-200 m early; second slow-downs in corner complexes get the corner's name and plan; the default "More brake!" is now a calmer "Bit more brake".
+- From the first 2.7 session: "Brake!" no longer fires for a lift or a dab; "Too hot" is now "Too fast in" (it was about entry speed, not the tyres) and needs the front to wash out in that corner for a moment, faster than the target and faster than you've managed; braking carried over from the corner before no longer counts as braking 50-200 m early; second slow-downs in corner complexes get the corner's name and plan; the default "More brake!" is now a calmer "Bit more brake".
 
 ## 2.7
 - One double-click to start: `Start AC Coach.bat` finds Python (or offers to install it), then opens the AC Coach window. No terminal, no separate setup step.

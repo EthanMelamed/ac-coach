@@ -35,7 +35,7 @@ ALWAYS_ON = ("under_slowing",)        # a stop that won't make the corner always
 LINE_DEFAULTS = {"entry_tight": "Stay wide {out}", "apex_wide": "Tighter", "exit_unused": "Let it run {out}"}
 
 DEFAULT_REACTIONS = [("under_slowing", "Bit more brake"), ("over_slowing", "Ease off"),
-                     ("too_much_brake", "Too much brake"), ("too_hot", "Too hot"), ("better", "Better")]
+                     ("too_much_brake", "Too much brake"), ("too_hot", "Too fast in"), ("better", "Better")]
 
 
 def side_words(words, direction):
