@@ -1,2 +1,2 @@
 """AC Coach: real-time physics-based voice coaching for Assetto Corsa."""
-__version__ = "2.7"
+__version__ = "2.8"
